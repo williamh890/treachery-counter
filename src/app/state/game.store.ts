@@ -19,7 +19,6 @@ import {
   DEFAULT_ACTION_OPTIONS,
 } from '../game/player/action-selector/action-options/action-options.config';
 
-
 const zeroDmg = (n: number): Record<number, number> =>
   Object.fromEntries(Array.from({ length: n }, (_, seat) => [seat, 0]));
 
@@ -206,18 +205,14 @@ export const GameStore = signalStore(
       store._optionsOpen.set(false);
     },
     toggleWinner(winnerSeat: number) {
-      const winners = store._winners()
+      const winners = store._winners();
 
       if (winners.includes(winnerSeat)) {
-        store._winners.set(
-          winners.filter(w => w !== winnerSeat)
-        )
+        store._winners.set(winners.filter((w) => w !== winnerSeat));
       } else {
-        store._winners.set(
-          [...winners, winnerSeat]
-        )
+        store._winners.set([...winners, winnerSeat]);
       }
-    }
+    },
   })),
 
   // Game setup methods
@@ -331,6 +326,16 @@ export const GameStore = signalStore(
         })),
       }));
     },
+    playAgain() {
+      store._clearHistory();
+      store._actionCount.set(0);
+      patchState(store, {
+        gameState: 'SETUP',
+        turnSeat: null,
+        actionSelect: null,
+        actionOptions: null,
+      });
+    },
     playGame() {
       store._clearHistory();
       store._actionCount.set(0);
@@ -342,7 +347,7 @@ export const GameStore = signalStore(
     },
     continueGame() {
       patchState(store, { gameState: 'PLAY', actionSelect: null });
-    }
+    },
   })),
 
   // Turn methods

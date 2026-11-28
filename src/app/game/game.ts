@@ -208,8 +208,12 @@ function visualSignature(layout: Layout): string {
       >
         <button (click)="backToGame()" matButton="tonal" class="pointer-events-auto">Back</button>
 
+        <button (click)="playAgain()" matButton="filled" class="pointer-events-auto">
+         Play Again
+        </button>
+
         <button (click)="restartGame()" matButton="filled" class="pointer-events-auto">
-          Play Again
+         Restart Game
         </button>
 
         <button (click)="stopGame()" matButton="elevated" class="pointer-events-auto">
@@ -437,6 +441,11 @@ export class Game {
   restartGame() {
     this.game.closeOptions();
     this.game.restartGame();
+  }
+
+  playAgain() {
+    this.game.closeOptions();
+    this.game.playAgain();
   }
 
   stopGame() {
