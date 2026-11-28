@@ -136,7 +136,6 @@ export class PlayerSetup {
 
   SetupState = SetupState;
   state = signal<SetupState>(SetupState.UserSelect);
-  selectedUid = signal<string | null>(null);
 
   /** True once this seat has finished setup (deck picked, skipped, or temp deck added). */
   readonly ready = computed(() => this.state() === SetupState.DeckSelected);
@@ -148,6 +147,7 @@ export class PlayerSetup {
   });
 
   player = computed(() => this.gameStore.playerAt(this.seat()));
+  selectedUid = computed(() => this.player()?.uid ?? null);
   playerDeck = computed(() => this.player()?.deck ?? null);
 
   usersNotInGame = computed(() => {
@@ -170,6 +170,11 @@ export class PlayerSetup {
     // Fallback: if the prefetch hasn't delivered this account yet, fetch it once.
     effect(() => {
       const uid = this.selectedUid();
+      console.log(uid);
+      if (this.state() === SetupState.UserSelect && (uid || this.player()?.isGuest)) {
+        untracked(() => this.state.set(SetupState.DeckSelect));
+      }
+
       if (uid && !this.profileStore.decksByUser()[uid]) {
         void this.profileStore.loadDecks(uid);
       }
@@ -182,14 +187,12 @@ export class PlayerSetup {
       if (layout === previousLayout) return;
       previousLayout = layout;
       untracked(() => {
-        this.selectedUid.set(null);
         this.state.set(SetupState.UserSelect);
       });
     });
   }
 
   reset() {
-    this.selectedUid.set(null);
     this.state.set(SetupState.UserSelect);
     this.gameStore.setPlayerDeck(this.seat(), null);
     this.gameStore.setPlayerIsGuest(this.seat(), false);
@@ -197,7 +200,6 @@ export class PlayerSetup {
   }
 
   selectUser(user: AppUser) {
-    this.selectedUid.set(user.uid);
     this.gameStore.setPlayerUser(this.seat(), user);
     this.gameStore.setPlayerDeck(this.seat(), null);
     this.state.set(SetupState.DeckSelect);
@@ -263,7 +265,6 @@ export class PlayerSetup {
       this.gameStore.setPlayerDeck(this.seat(), null);
     }
     if (current === SetupState.DeckSelect) {
-      this.selectedUid.set(null);
       this.gameStore.setPlayerUser(this.seat(), null); // also clears the guest flag
     }
 
