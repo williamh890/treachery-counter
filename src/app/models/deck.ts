@@ -12,3 +12,4 @@ export interface Deck {
 }
 
 export type NewDeck = Omit<Deck, 'id'>;
+export type ArtKind = 'commander' | 'partner';

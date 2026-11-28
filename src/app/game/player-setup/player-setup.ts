@@ -51,9 +51,7 @@ interface DeckCardInfo {
         </div>
 
         <div class="min-w-0 truncate text-center text-xs opacity-60">
-          @if (state() === SetupState.UserSelect) {
-            Player Select
-          } @else {
+          @if (state() !== SetupState.UserSelect) {
             @if (player()?.name) {
               {{ player()?.name }}
             } @else {
@@ -82,7 +80,7 @@ interface DeckCardInfo {
               </div>
 
               @if ((usersNotInGame()?.length ?? 0) > 0) {
-                <div class="my-3 h-px w-2/3 max-w-48 bg-current opacity-20" role="separator"></div>
+                <div class="my-3 h-px w-2/3 max-w-4xl bg-current opacity-20" role="separator"></div>
               }
 
               <div

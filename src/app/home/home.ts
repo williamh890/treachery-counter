@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { MatButtonModule, MatButtonAppearance } from '@angular/material/button';
+import { MatButtonModule } from '@angular/material/button';
 
 @Component({
   imports: [MatButtonModule, RouterLink, RouterLinkActive],

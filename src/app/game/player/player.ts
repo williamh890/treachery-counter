@@ -6,8 +6,7 @@ import { ActionSubmission } from './action-selector/action-options/action-option
 import { LifeTotal } from './life-total/life-total';
 import { Elimination } from './elimination/elimination';
 import { optionColor } from './action-selector/action-options/action-options.config';
-
-type ArtKind = 'commander' | 'partner';
+import { ArtKind } from '@models/deck';
 
 @Component({
   selector: 'app-player',
@@ -165,7 +164,7 @@ export class Player {
     const all: { kind: ArtKind; url: string | null }[] = [
       { kind: 'commander', url: deck?.commander.url ?? null },
       { kind: 'partner', url: deck?.partner?.url ?? null },
-    ];
+    ]
     return all.filter((a): a is { kind: ArtKind; url: string } => a.url !== null);
   });
 

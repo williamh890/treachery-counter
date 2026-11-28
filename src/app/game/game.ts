@@ -20,6 +20,7 @@ import { OrientationLock } from '@services/orientation-lock';
 import { Banner } from './banner/banner';
 import { ActionGesture } from './action-gesture';
 import { setTapFix } from '../../tap-fix';
+import { PlayerPostGame } from './player-post-game/player-post-game';
 
 type Tile = {
   playerIndex: number;
@@ -103,6 +104,7 @@ function visualSignature(layout: Layout): string {
 @Component({
   selector: 'app-player-grid',
   imports: [
+    PlayerPostGame,
     PlayerSetup,
     Player,
     DragArrow,
@@ -157,7 +159,7 @@ function visualSignature(layout: Layout): string {
               } @else if (game.gameState() === 'PLAY') {
                 <app-player [seat]="tile.playerIndex" />
               } @else if (game.gameState() === 'POST') {
-                <div>FINISHED GAME</div>
+                <app-player-post-game [seat]="tile.playerIndex" />
               }
 
               @if (gestures.dropTarget() === tile.playerIndex) {
@@ -188,16 +190,35 @@ function visualSignature(layout: Layout): string {
           <button matButton="filled" class="pointer-events-auto" (click)="start()">Start</button>
         }
       </div>
-    } @else if (playersTurn() === null) {
+    } @else if (game.gameState() === 'PLAY') {
+      @if (playersTurn() === null) {
+        <div
+          class="pointer-events-none absolute left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3"
+          [class.-rotate-90]="rotateButtons()"
+        >
+          <button matButton="elevated" class="pointer-events-auto" (click)="setRandomPlayersTurn()">
+            Random
+          </button>
+        </div>
+      }
+    } @else if (game.gameState() === 'POST') {
       <div
         class="pointer-events-none absolute left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3"
         [class.-rotate-90]="rotateButtons()"
       >
-        <button matButton="elevated" class="pointer-events-auto" (click)="setRandomPlayersTurn()">
-          Random
+        <button (click)="backToGame()" matButton="tonal" class="pointer-events-auto">Back</button>
+
+        <button (click)="restartGame()" matButton="filled" class="pointer-events-auto">
+          Play Again
+        </button>
+
+        <button (click)="stopGame()" matButton="elevated" class="pointer-events-auto">
+          Finish
         </button>
       </div>
-    } @else if (deadPlayers()?.length > 0) {
+    }
+
+    @if (deadPlayers()?.length > 0) {
       <app-dead-players-dialog (resolved)="onConfirmDeath($event)" />
     }
 
@@ -240,7 +261,10 @@ export class Game {
 
   protected bannerName = signal<string | null>(null);
 
-  playersTurn = computed(() => this.game.turnSeat());
+  playersTurn = computed(() => {
+    console.log(this.game.turnSeat());
+    return this.game.turnSeat();
+  });
   deadPlayers = computed(
     () => this.game.players()?.filter((player) => player.status === 'dead') ?? [],
   );
@@ -407,8 +431,7 @@ export class Game {
 
   finishGame() {
     this.game.closeOptions();
-    this.game.resetGame();
-    this.router.navigateByUrl('/home');
+    this.game.postGame();
   }
 
   restartGame() {
@@ -420,5 +443,9 @@ export class Game {
     this.game.closeOptions();
     this.game.resetGame();
     this.router.navigateByUrl('/home');
+  }
+
+  backToGame() {
+    this.game.continueGame();
   }
 }

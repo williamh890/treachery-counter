@@ -107,6 +107,8 @@ export const GameStore = signalStore(
     _actionCount: signal(0),
     /** Whether the options sheet is open. */
     _optionsOpen: signal(false),
+    /** Used in post game */
+    _winners: signal<number[]>([]),
   })),
 
   withComputed((store, groups = inject(GroupStore)) => {
@@ -146,7 +148,7 @@ export const GameStore = signalStore(
 
       canUndo: computed(() => store._history().length > 0),
       optionsOpen: store._optionsOpen.asReadonly(),
-
+      winners: computed(() => store._winners()),
       displayPlayers,
 
       /** Per-seat change the open action would cause. Empty when nothing is previewed. */
@@ -203,6 +205,19 @@ export const GameStore = signalStore(
     closeOptions() {
       store._optionsOpen.set(false);
     },
+    toggleWinner(winnerSeat: number) {
+      const winners = store._winners()
+
+      if (winners.includes(winnerSeat)) {
+        store._winners.set(
+          winners.filter(w => w !== winnerSeat)
+        )
+      } else {
+        store._winners.set(
+          [...winners, winnerSeat]
+        )
+      }
+    }
   })),
 
   // Game setup methods
@@ -302,6 +317,7 @@ export const GameStore = signalStore(
       store._clearHistory();
       store._actionCount.set(0);
       patchState(store, ({ players, startingLife }) => ({
+        gameState: 'PLAY' as const,
         turnSeat: null,
         actionSelect: null,
         actionOptions: null,
@@ -320,11 +336,19 @@ export const GameStore = signalStore(
       store._actionCount.set(0);
       patchState(store, { gameState: 'PLAY', turnSeat: null, actionSelect: null });
     },
+    postGame() {
+      store._actionCount.set(0);
+      patchState(store, { gameState: 'POST', actionSelect: null });
+    },
+    continueGame() {
+      patchState(store, { gameState: 'PLAY', actionSelect: null });
+    }
   })),
 
   // Turn methods
   withMethods((store) => {
     const advanceTurn = () => {
+      if (store.gameState() !== 'PLAY') return;
       store._actionCount.set(0);
       patchState(store, ({ turnSeat, players }) => ({
         turnSeat: ((turnSeat ?? -1) + 1) % players.length,
