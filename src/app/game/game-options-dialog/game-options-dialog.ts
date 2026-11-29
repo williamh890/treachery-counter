@@ -19,7 +19,7 @@ import { Component, output } from '@angular/core';
           class="min-h-14 w-full touch-manipulation rounded-full bg-white text-lg font-semibold text-black transition active:bg-neutral-200 [-webkit-tap-highlight-color:transparent]"
           (click)="finish.emit()"
         >
-          Finish game
+          Finish
         </button>
         <button
           type="button"
