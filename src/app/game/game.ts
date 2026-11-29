@@ -206,14 +206,10 @@ function visualSignature(layout: Layout): string {
         class="pointer-events-none absolute left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3"
         [class.-rotate-90]="rotateButtons()"
       >
-        <button (click)="backToGame()" matButton="tonal" class="pointer-events-auto">Back</button>
+        <button (click)="backToGame()" matButton="tonal" class="pointer-events-auto">Continue</button>
 
         <button (click)="playAgain()" matButton="filled" class="pointer-events-auto">
          Play Again
-        </button>
-
-        <button (click)="restartGame()" matButton="filled" class="pointer-events-auto">
-         Restart Game
         </button>
 
         <button (click)="stopGame()" matButton="elevated" class="pointer-events-auto">
