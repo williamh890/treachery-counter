@@ -266,7 +266,7 @@ export class Game {
     return this.game.turnSeat();
   });
   deadPlayers = computed(
-    () => this.game.players()?.filter((player) => player.status === 'dead') ?? [],
+    () => this.game.players()?.filter((player) => player.state.status === 'dead') ?? [],
   );
   rotateButtons = computed(
     () => this.game.layoutMode() === 'rows' && this.game.players().length === 2,

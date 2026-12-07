@@ -75,12 +75,12 @@ export class DeadPlayersDialog {
 
   dead = computed(() =>
     this.game.players().flatMap((p, seat) =>
-      p.status === 'dead'
+      p.state.status === 'dead'
         ? [
             {
               seat,
-              name: p.name,
-              url: p.deck?.commander.url ?? null,
+              name: p.info.name,
+              url: p.info.deck?.commander.url ?? null,
               kill: !this.unchecked().has(seat),
             },
           ]

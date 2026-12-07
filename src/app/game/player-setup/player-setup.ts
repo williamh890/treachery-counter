@@ -52,8 +52,8 @@ interface DeckCardInfo {
 
         <div class="min-w-0 truncate text-center text-xs opacity-60">
           @if (state() !== SetupState.UserSelect) {
-            @if (player()?.name) {
-              {{ player()?.name }}
+            @if (player()?.info?.name) {
+              {{ player()?.info?.name }}
             } @else {
               Seat {{ seat() }} ▲
             }
@@ -95,14 +95,14 @@ interface DeckCardInfo {
         } @else if (state() === SetupState.DeckSelect) {
           <app-deck-select
             [decks]="decks()"
-            [isGuest]="!!player()?.isGuest"
+            [isGuest]="!!player()?.info?.isGuest"
             (select)="selectDeck($event)"
             (add)="addDeck()"
             (skip)="skipDeck()"
           />
         } @else if (state() === SetupState.DeckSelected) {
           <div class="text-center text-lg font-semibold">
-            {{ playerDeck()?.name ?? player()?.name }}
+            {{ playerDeck()?.name ?? player()?.info?.name }}
           </div>
 
           <div class="flex w-full min-w-0 justify-center gap-2">
@@ -147,11 +147,11 @@ export class PlayerSetup {
   });
 
   player = computed(() => this.gameStore.playerAt(this.seat()));
-  selectedUid = computed(() => this.player()?.uid ?? null);
-  playerDeck = computed(() => this.player()?.deck ?? null);
+  selectedUid = computed(() => this.player()?.info?.uid ?? null);
+  playerDeck = computed(() => this.player()?.info?.deck ?? null);
 
   usersNotInGame = computed(() => {
-    const taken = this.gameStore.players().map((p) => p.uid);
+    const taken = this.gameStore.players().map((p) => p.info?.uid);
     return this.users().filter((user) => !taken.includes(user.uid));
   });
 
@@ -171,7 +171,7 @@ export class PlayerSetup {
     effect(() => {
       const uid = this.selectedUid();
       console.log(uid);
-      if (this.state() === SetupState.UserSelect && (uid || this.player()?.isGuest)) {
+      if (this.state() === SetupState.UserSelect && (uid || this.player()?.info?.isGuest)) {
         untracked(() => this.state.set(SetupState.DeckSelect));
       }
 
@@ -218,7 +218,7 @@ export class PlayerSetup {
 
   /** Guests get a temp deck; real users save to their profile. */
   addDeck() {
-    return this.player()?.isGuest ? this.addTempDeck() : this.createDeck();
+    return this.player()?.info?.isGuest ? this.addTempDeck() : this.createDeck();
   }
 
   private async addTempDeck() {

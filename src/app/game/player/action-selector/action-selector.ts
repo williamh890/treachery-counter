@@ -156,7 +156,7 @@ export class ActionSelector {
 
     const player = this.gameStore.playerAt(seat);
 
-    return Boolean(player?.deck?.partner);
+    return Boolean(player?.info?.deck?.partner);
   });
 
   /** True when the action's source and target are the same player. */
@@ -194,8 +194,8 @@ export class ActionSelector {
   protected readonly targetLife = computed(() => {
     const seat = this.gameStore.actionSelect()?.targetSeat;
     if (seat === undefined) return null;
-    const before = this.gameStore.players()[seat]?.life;
-    const after = this.gameStore.playerAt(seat)?.life;
+    const before = this.gameStore.players()[seat]?.state?.life;
+    const after = this.gameStore.playerAt(seat)?.state?.life;
     if (before === undefined || after === undefined) return null;
 
     const tint = after < before ? 'text-red-300' : after > before ? 'text-emerald-300' : '';

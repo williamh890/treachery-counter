@@ -59,9 +59,9 @@ export class PlayerPostGame {
   player = computed(() => this.game.playerAt(this.seat()));
 
   arts = computed(() => {
-    const deck = this.player()?.deck;
+    const deck = this.player()?.info?.deck;
     const all: { kind: ArtKind; url: string | null }[] = [
-      { kind: 'commander', url: deck?.commander.url ?? null },
+      { kind: 'commander', url: deck?.commander?.url ?? null },
       { kind: 'partner', url: deck?.partner?.url ?? null },
     ];
     return all.filter((a): a is { kind: ArtKind; url: string } => a.url !== null);

@@ -25,17 +25,26 @@ const zeroDmg = (n: number): Record<number, number> =>
 export type PlayerStatus = 'alive' | 'dead' | 'protected' | 'eliminated';
 export type LayoutMode = 'classic' | 'rows';
 
-export type Player = {
-  id: number;
+export type PlayerInfo = {
+  uid: string | null;
   name: string;
+  deck: Deck | null;
+  isGuest: boolean;
+};
+
+export type PlayerGameState = {
   status: PlayerStatus;
   life: number;
   infect: number;
   commanderDmg: Record<number, number>;
   partnerDmg: Record<number, number>;
-  isGuest: boolean;
-  deck: Deck | null;
-  uid: string | null;
+};
+
+export type Player = {
+  id: number;
+
+  info: PlayerInfo;
+  state: PlayerGameState;
 };
 
 export type ActionSelect = {
@@ -156,8 +165,8 @@ export const GameStore = signalStore(
         const after = displayPlayers();
         if (before === after) return [];
         return after.map((p, seat) => ({
-          life: p.life - before[seat].life,
-          infect: p.infect - before[seat].infect,
+          life: p.state.life - before[seat].state.life,
+          infect: p.state.infect - before[seat].state.infect,
         }));
       }),
     };
@@ -232,17 +241,23 @@ export const GameStore = signalStore(
     },
     setPlayerDeck(seat: number, deck: Deck | null) {
       patchState(store, ({ players }) => ({
-        players: players.map((p, i) => (i === seat ? { ...p, deck } : p)),
+        players: players.map((p, i): Player =>
+          i === seat ? { ...p, info: { ...p.info, deck } } : p,
+        ),
       }));
     },
     setPlayerName(seat: number, username: string) {
       patchState(store, ({ players }) => ({
-        players: players.map((p, i) => (i === seat ? { ...p, name: username, isGuest: false } : p)),
+        players: players.map((p, i): Player =>
+          i === seat ? { ...p, info: { ...p.info, name: username, isGuest: false } } : p,
+        ),
       }));
     },
     setPlayerIsGuest(seat: number, isGuest: boolean) {
       patchState(store, ({ players }) => ({
-        players: players.map((p, i) => (i === seat ? { ...p, isGuest } : p)),
+        players: players.map((p, i): Player =>
+          i === seat ? { ...p, info: { ...p.info, isGuest } } : p,
+        ),
       }));
     },
     /** Reads the display players, so the open action's preview shows up on every seat. */
@@ -251,13 +266,16 @@ export const GameStore = signalStore(
     },
     setPlayerUser(seat: number, user: { uid: string; username: string } | null) {
       patchState(store, ({ players }) => ({
-        players: players.map((p, i) =>
+        players: players.map((p, i): Player =>
           i === seat
             ? {
                 ...p,
-                uid: user?.uid ?? null,
-                name: user?.username ?? `Player ${i + 1}`,
-                isGuest: false,
+                info: {
+                  ...p.info,
+                  uid: user?.uid ?? null,
+                  name: user?.username ?? `Player ${i + 1}`,
+                  isGuest: false,
+                },
               }
             : p,
         ),
@@ -266,19 +284,22 @@ export const GameStore = signalStore(
     /** Uses the committed players, not the preview. */
     playersReady(): boolean {
       const players = store.players();
-      return players.length > 0 && players.every((p) => p.uid !== null || p.isGuest);
+      return players.length > 0 && players.every((p) => p.info.uid !== null || p.info.isGuest);
     },
     setActionOptions(value: ActionOptionsValue | null) {
       patchState(store, { actionOptions: value });
     },
     resetSetup() {
       patchState(store, {
-        players: store.players().map((p, i) => ({
+        players: store.players().map((p, i): Player => ({
           ...p,
-          name: `Player ${i + 1}`,
-          uid: null,
-          deck: null,
-          isGuest: false,
+          info: {
+            ...p.info,
+            name: `Player ${i + 1}`,
+            uid: null,
+            deck: null,
+            isGuest: false,
+          },
         })),
       });
     },
@@ -295,15 +316,19 @@ export const GameStore = signalStore(
       // startGameSetup:
       const players = Array.from({ length: store.playerCount() }, (_, i): Player => ({
         id: i + 1,
-        name: `Player ${i + 1}`,
-        status: 'alive',
-        life: store.startingLife(),
-        infect: 0,
-        commanderDmg: zeroDmg(store.playerCount()),
-        partnerDmg: zeroDmg(store.playerCount()),
-        uid: null,
-        deck: null,
-        isGuest: false,
+        info: {
+          name: `Player ${i + 1}`,
+          uid: null,
+          deck: null,
+          isGuest: false,
+        },
+        state: {
+          status: 'alive',
+          life: store.startingLife(),
+          infect: 0,
+          commanderDmg: zeroDmg(store.playerCount()),
+          partnerDmg: zeroDmg(store.playerCount()),
+        },
       }));
       patchState(store, { gameState: 'SETUP', players, turnSeat: null, actionSelect: null });
     },
@@ -318,23 +343,35 @@ export const GameStore = signalStore(
         actionOptions: null,
         players: players.map((p): Player => ({
           ...p,
-          status: 'alive',
-          life: startingLife,
-          infect: 0,
-          commanderDmg: zeroDmg(players.length),
-          partnerDmg: zeroDmg(players.length),
+          state: {
+            status: 'alive',
+            life: startingLife,
+            infect: 0,
+            commanderDmg: zeroDmg(players.length),
+            partnerDmg: zeroDmg(players.length),
+          },
         })),
       }));
     },
     playAgain() {
       store._clearHistory();
       store._actionCount.set(0);
-      patchState(store, {
-        gameState: 'SETUP',
+      patchState(store, ({ players, startingLife }) => ({
+        gameState: 'SETUP' as const,
         turnSeat: null,
         actionSelect: null,
         actionOptions: null,
-      });
+        players: players.map((p): Player => ({
+          ...p,
+          state: {
+            status: 'alive',
+            life: startingLife,
+            infect: 0,
+            commanderDmg: zeroDmg(players.length),
+            partnerDmg: zeroDmg(players.length),
+          },
+        })),
+      }));
     },
     playGame() {
       store._clearHistory();
@@ -434,9 +471,9 @@ export const GameStore = signalStore(
       patchState(store, ({ players }) => ({
         players: players.map((player, seat): Player => {
           if (kill.includes(seat)) {
-            return { ...player, status: 'eliminated' };
+            return { ...player, state: { ...player.state, status: 'eliminated' } };
           } else if (protect.includes(seat)) {
-            return { ...player, status: 'protected' };
+            return { ...player, state: { ...player.state, status: 'protected' } };
           } else {
             return player;
           }
@@ -446,13 +483,17 @@ export const GameStore = signalStore(
     protectPlayer(seat: number) {
       store._checkpoint();
       patchState(store, ({ players }) => ({
-        players: players.map((p, i): Player => (i === seat ? { ...p, status: 'protected' } : p)),
+        players: players.map((p, i): Player =>
+          i === seat ? { ...p, state: { ...p.state, status: 'protected' } } : p,
+        ),
       }));
     },
     eliminatePlayer(seat: number) {
       store._checkpoint();
       patchState(store, ({ players }) => ({
-        players: players.map((p, i): Player => (i === seat ? { ...p, status: 'eliminated' } : p)),
+        players: players.map((p, i): Player =>
+          i === seat ? { ...p, state: { ...p.state, status: 'eliminated' } } : p,
+        ),
       }));
     },
   })),
@@ -461,13 +502,13 @@ export const GameStore = signalStore(
     onInit() {
       profiles.watchDecks(store.deckUserIds);
 
-      const isLethal = (p: Player) =>
+      const isLethal = (p: PlayerGameState) =>
         p.life <= 0 ||
         p.infect >= 10 ||
         Object.values(p.commanderDmg).some((d) => d >= 21) ||
         Object.values(p.partnerDmg).some((d) => d >= 21);
 
-      const nextStatus = (p: Player): PlayerStatus => {
+      const nextStatus = (p: PlayerGameState): PlayerStatus => {
         const lethal = isLethal(p);
         if (p.status === 'alive' && lethal) return 'dead'; // pending confirm
         if ((p.status === 'dead' || p.status === 'protected') && !lethal) return 'alive';
@@ -480,11 +521,14 @@ export const GameStore = signalStore(
         const players = store.players();
 
         // Nothing to fix: return so our own patch doesn't retrigger forever
-        if (players.every((p) => nextStatus(p) === p.status)) return;
+        if (players.every((p) => nextStatus(p.state) === p.state.status)) return;
 
         untracked(() =>
           patchState(store, (s) => ({
-            players: s.players.map((p) => ({ ...p, status: nextStatus(p) })),
+            players: s.players.map((p): Player => ({
+              ...p,
+              state: { ...p.state, status: nextStatus(p.state) },
+            })),
           })),
         );
       });
@@ -495,7 +539,7 @@ export const GameStore = signalStore(
         const turn = store.turnSeat();
         const players = store.players();
 
-        if (turn !== null && players[turn]?.status === 'eliminated') {
+        if (turn !== null && players[turn]?.state?.status === 'eliminated') {
           untracked(() => store._advanceTurn());
         }
       });
@@ -513,7 +557,7 @@ function hitSeats(
   return players
     .map((_, seat) => seat)
     .filter((seat) => {
-      const inGame = players[seat].status !== 'eliminated';
+      const inGame = players[seat]?.state?.status !== 'eliminated';
       const targeted =
         target === 'Player'
           ? seat === targetSeat
@@ -536,7 +580,7 @@ function applyActionTo(
   // Seats the action is aimed at. Group targets skip eliminated players;
   // an explicit single target is always honored.
   const isTargeted = (seat: number): boolean => {
-    const inGame = players[seat]?.status !== 'eliminated';
+    const inGame = players[seat]?.state.status !== 'eliminated';
     switch (options.target) {
       case 'Player':
         return seat === targetSeat;
@@ -573,10 +617,10 @@ function applyActionTo(
       return player;
     }
 
-    let life = player.life;
-    let infect = player.infect;
-    const commanderDmg = { ...player.commanderDmg };
-    const partnerDmg = { ...player.partnerDmg };
+    let life = player.state.life;
+    let infect = player.state.infect;
+    const commanderDmg = { ...player.state.commanderDmg };
+    const partnerDmg = { ...player.state.partnerDmg };
 
     if (hit) {
       switch (options.type) {
@@ -602,6 +646,6 @@ function applyActionTo(
       life += sourceGain;
     }
 
-    return { ...player, life, infect, commanderDmg, partnerDmg };
+    return { ...player, state: { ...player.state, life, infect, commanderDmg, partnerDmg } };
   });
 }

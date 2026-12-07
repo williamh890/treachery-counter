@@ -65,10 +65,10 @@ import { ArtKind } from '@models/deck';
         />
       } @else {
         @if (player(); as p) {
-          @if (p.status !== 'eliminated') {
+          @if (p.state.status !== 'eliminated') {
             <app-life-total [seat]="seat()" (eliminate)="eliminatePlayer()" />
           } @else {
-            <app-elimination [name]="p.name" (revive)="protectPlayer()" />
+            <app-elimination [name]="p.info.name" (revive)="protectPlayer()" />
           }
         }
       }
@@ -140,7 +140,7 @@ export class Player {
   actionSelect = computed(() => this.gameStore.actionSelect());
   playersTurn = computed(() => this.gameStore.turnSeat());
   player = computed(() => this.gameStore.playerAt(this.seat()));
-  playerName = computed(() => this.player()?.name);
+  playerName = computed(() => this.player()?.info?.name);
 
   /** Last color the glow had, so it can keep it while fading out. */
   protected lastGlowColor = signal<string | null>(null);
@@ -160,7 +160,7 @@ export class Player {
 
   /** The art halves to draw: commander first, partner second, only those that have an image. */
   arts = computed(() => {
-    const deck = this.player()?.deck;
+    const deck = this.player()?.info?.deck;
     const all: { kind: ArtKind; url: string | null }[] = [
       { kind: 'commander', url: deck?.commander.url ?? null },
       { kind: 'partner', url: deck?.partner?.url ?? null },

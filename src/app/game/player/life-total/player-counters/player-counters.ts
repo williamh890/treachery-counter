@@ -64,7 +64,7 @@ export class PlayerCounters {
 
   private hitsFor(kind: CommanderKind) {
     const dmgKey = kind === 'commander' ? 'commanderDmg' : 'partnerDmg';
-    return Object.entries(this.player()?.[dmgKey] ?? {})
+    return Object.entries(this.player()?.state?.[dmgKey] ?? {})
       .map(([key, dmg]) => {
         const seat = Number(key);
         const source = this.gameStore.playerAt(seat);
@@ -72,9 +72,9 @@ export class PlayerCounters {
           seat,
           kind,
           dmg,
-          name: source?.name ?? `Seat ${seat + 1}`,
+          name: source?.info?.name ?? `Seat ${seat + 1}`,
           url:
-            (kind === 'commander' ? source?.deck?.commander : source?.deck?.partner)?.url ?? null,
+            (kind === 'commander' ? source?.info?.deck?.commander : source?.info?.deck?.partner)?.url ?? null,
           lethal: dmg >= COMMANDER_LETHAL,
         };
       })
@@ -85,20 +85,20 @@ export class PlayerCounters {
 
   private player = computed(() => this.gameStore.playerAt(this.seat()));
 
-  infect = computed(() => this.player()?.infect ?? 0);
+  infect = computed(() => this.player()?.state?.infect ?? 0);
   infectLethal = computed(() => this.infect() >= INFECT_LETHAL);
 
   /** One entry per opposing seat that has dealt commander damage to this player. */
   commanderHits = computed(() =>
-    Object.entries(this.player()?.commanderDmg ?? {})
+    Object.entries(this.player()?.state?.commanderDmg ?? {})
       .map(([key, dmg]) => {
         const seat = Number(key);
         const source = this.gameStore.playerAt(seat);
         return {
           seat,
           dmg,
-          name: source?.name ?? `Seat ${seat + 1}`,
-          url: source?.deck?.commander.url ?? null,
+          name: source?.info?.name ?? `Seat ${seat + 1}`,
+          url: source?.info?.deck?.commander.url ?? null,
           lethal: dmg >= COMMANDER_LETHAL,
         };
       })
@@ -106,15 +106,15 @@ export class PlayerCounters {
   );
 
   partnerHits = computed(() =>
-    Object.entries(this.player()?.partnerDmg ?? {})
+    Object.entries(this.player()?.state?.partnerDmg ?? {})
       .map(([key, dmg]) => {
         const seat = Number(key);
         const source = this.gameStore.playerAt(seat);
         return {
           seat,
           dmg,
-          name: source?.name ?? `Seat ${seat + 1}`,
-          url: source?.deck?.partner?.url ?? null,
+          name: source?.info?.name ?? `Seat ${seat + 1}`,
+          url: source?.info?.deck?.partner?.url ?? null,
           lethal: dmg >= COMMANDER_LETHAL,
         };
       })

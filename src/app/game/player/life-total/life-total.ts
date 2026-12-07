@@ -10,7 +10,7 @@ import { TurnControls } from './turn-controls/turn-controls';
   host: { class: 'relative flex h-full w-full flex-col items-center justify-center gap-[2cqmin]' },
   imports: [PlayerCounters, ProtectButton, TurnControls],
   template: `
-    @if (player()?.status === 'protected') {
+    @if (player()?.state?.status === 'protected') {
       <button
         type="button"
         class="absolute right-[3cqmin] top-[3cqmin] flex h-9 touch-manipulation items-center gap-1.5 rounded-full border border-red-400/70 bg-red-950/90 px-3.5 text-sm font-semibold text-red-100 shadow-md transition active:scale-95 active:bg-red-900 [-webkit-tap-highlight-color:transparent]"
@@ -22,7 +22,7 @@ import { TurnControls } from './turn-controls/turn-controls';
     }
 
     <span class="text-sm opacity-80 [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]">
-      {{ player()?.name }}
+      {{ player()?.info?.name }}
     </span>
 
     <div class="relative">
@@ -30,7 +30,7 @@ import { TurnControls } from './turn-controls/turn-controls';
         class="block font-bold leading-none tabular-nums text-[35cqmin] transition-colors duration-150 [text-shadow:0_2px_8px_rgb(0_0_0/0.7)]"
         [class]="lifeTint()"
       >
-        {{ player()?.life }}
+        {{ player()?.state?.life }}
       </span>
 
       @if (isTargeted() || isProtected()) {
@@ -70,7 +70,7 @@ export class LifeTotal {
 
   delta = computed(() => this.gameStore.previewDeltas()[this.seat()] ?? null);
   lifeDelta = computed(() => this.delta()?.life ?? 0);
-  committedLife = computed(() => this.gameStore.players()[this.seat()]?.life ?? null);
+  committedLife = computed(() => this.gameStore.players()[this.seat()]?.state?.life ?? null);
 
   /** Soft tint while an action is previewed: red for damage, green for life gain. */
   lifeTint = computed(() => {

@@ -169,7 +169,7 @@ export class ActionGesture {
     this.lastTap = null;
     const game = this.game;
     if (game.turnSeat() === null) return; // "Go first" still showing
-    if (game.players()[p.seat]?.status === 'eliminated') return;
+    if (game.players()[p.seat]?.state.status === 'eliminated') return;
     if (game.actionSelect()?.sourceSeat === p.seat) return; // already open here
 
     this.openActionSelect(p.seat, p.seat);
