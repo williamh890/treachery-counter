@@ -170,7 +170,6 @@ export class PlayerSetup {
     // Fallback: if the prefetch hasn't delivered this account yet, fetch it once.
     effect(() => {
       const uid = this.selectedUid();
-      console.log(uid);
       if (this.state() === SetupState.UserSelect && (uid || this.player()?.info?.isGuest)) {
         untracked(() => this.state.set(SetupState.DeckSelect));
       }
@@ -227,6 +226,7 @@ export class PlayerSetup {
       maxWidth: '95vw',
       data: { temp: true },
     });
+
     const result = await firstValueFrom(ref.afterClosed());
     if (!result) return;
 
@@ -247,13 +247,16 @@ export class PlayerSetup {
       width: '32rem',
       maxWidth: '95vw',
     });
+
     const result = await firstValueFrom(ref.afterClosed());
     if (!result) return;
 
-    await addDoc(collection(db, 'users', targetUid, 'decks'), {
-      ...result,
-      ...(groupId ? { groupId, addedBy: currentUid } : {}),
-    });
+    if (groupId) {
+      await this.profileStore.saveGroupDeck(result, targetUid, currentUid, groupId);
+    } else {
+      await this.profileStore.saveUserDeck(result, targetUid);
+    }
+
     await this.profileStore.loadDecks(targetUid); // remove if decks come from a live listener
   }
 

@@ -27,7 +27,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@services/firebase';
 import { AuthService } from '@services/auth';
-import { Deck } from '@models/deck'; // adjust to wherever Deck lives
+import { Deck, NewDeck } from '@models/deck'; // adjust to wherever Deck lives
 
 export interface UserProfile {
   username: string;
@@ -208,13 +208,18 @@ export const ProfileStore = signalStore(
         return [];
       }
     },
-    // in withMethods
-    async addDeck(targetUid: string, deck: Deck, groupId: string | null) {
-      const currentUid = auth.uid();
-      if (!currentUid) throw new Error('Not signed in');
+
+    async saveUserDeck(deck: NewDeck, targetUid: string) {
       await addDoc(collection(db, 'users', targetUid, 'decks'), {
         ...deck,
-        ...(groupId ? { groupId, addedBy: currentUid } : {}),
+      });
+    },
+
+    async saveGroupDeck(deck: NewDeck, targetUid: string, addedByUid: string, groupId: string) {
+      await addDoc(collection(db, 'users', targetUid, 'decks'), {
+        ...deck,
+        groupId,
+        addedBy: addedByUid
       });
     },
   })),

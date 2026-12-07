@@ -8,7 +8,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { firstValueFrom } from 'rxjs';
 import { db } from '@services/firebase';
 import { AuthService } from '@services/auth';
@@ -131,12 +131,13 @@ export class Profiles {
       }
 
       this.loading.set(true);
+      // 1. Snapshot callback: don't clear errors from other operations
       const unsubscribe = onSnapshot(
         collection(db, 'users', uid, 'decks'),
         (snapshot) => {
           this.decks.set(snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as Deck));
           this.loading.set(false);
-          this.error.set(null);
+          // removed: this.error.set(null);
         },
         (err) => {
           this.error.set(err.message);
@@ -163,14 +164,13 @@ export class Profiles {
     }
   }
 
+  // 2. addNewDeck: surface failures in a snackbar
   protected async addNewDeck(targetUid: string | null = this.uid()) {
     const currentUid = this.uid();
     if (!currentUid || !targetUid) return;
 
-    const isOwn = targetUid === currentUid;
-
     // Adding for someone else needs a group to authorize the write
-    if (!isOwn) return;
+    if (targetUid !== currentUid) return;
 
     const ref = this.dialog.open<NewDeckDialog, void, NewDeck>(NewDeckDialog, {
       width: '32rem',
@@ -180,10 +180,17 @@ export class Profiles {
     const result = await firstValueFrom(ref.afterClosed());
     if (!result) return;
 
-    await addDoc(collection(db, 'users', targetUid, 'decks'), {
-      ...result,
-      ...{ addedBy: currentUid },
-    });
+    try {
+      await this.profileStore.saveUserDeck(result, currentUid);
+      this.snackBar.open(`Added "${result.name}"`, undefined, { duration: 3000 });
+    } catch (e) {
+      this.showError(e, 'Could not add deck');
+    }
+  }
+
+  private showError(e: unknown, fallback: string) {
+    const message = e instanceof Error ? e.message : fallback;
+    this.snackBar.open(`${fallback}: ${message}`, 'Dismiss', { duration: 8000 });
   }
 
   protected async removeDeck(deck: Deck) {
@@ -192,11 +199,18 @@ export class Profiles {
 
     const { id, ...data } = deck;
     const ref = doc(db, 'users', uid, 'decks', id);
-    await deleteDoc(ref);
+
+    try {
+      await deleteDoc(ref);
+      this.snackBar.open(`Removed "${deck.name}"`, undefined, { duration: 3000 });
+    } catch (e) {
+      this.showError(e, 'Could not delete deck');
+      return;
+    }
 
     this.snackBar
       .open(`Deleted "${deck.name}"`, 'Undo', { duration: 6000 })
       .onAction()
-      .subscribe(() => setDoc(ref, data));
+      .subscribe(() => setDoc(ref, data).catch((e) => this.showError(e, 'Could not restore deck')));
   }
 }
