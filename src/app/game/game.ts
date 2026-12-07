@@ -262,7 +262,6 @@ export class Game {
   protected bannerName = signal<string | null>(null);
 
   playersTurn = computed(() => {
-    console.log(this.game.turnSeat());
     return this.game.turnSeat();
   });
   deadPlayers = computed(

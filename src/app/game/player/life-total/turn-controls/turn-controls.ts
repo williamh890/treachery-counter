@@ -13,62 +13,91 @@ const HOLD_MS = 2000;
 /** Presses shorter than this never show the bar or the label change. */
 const SHOW_AFTER_MS = 200;
 
+/** Elapsed time of the current turn. Isolated so only this re-renders each second. */
+@Component({
+  selector: 'app-turn-clock',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    role: 'timer',
+    'aria-label': 'Turn time',
+    class:
+      'block text-center text-sm tabular-nums opacity-80 text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]',
+  },
+  template: `{{ text() }}`,
+})
+export class TurnClock {
+  private readonly gameStore = inject(GameStore);
+
+  protected readonly text = computed(() => {
+    const s = Math.floor(this.gameStore.turnElapsedMs() / 1000);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  });
+}
+
 @Component({
   selector: 'app-turn-controls',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TurnClock],
   host: { class: 'pointer-events-none absolute inset-0' },
   template: `
-    <!-- Undo + pass turn + options: sized from shared tokens (see styles.css) -->
-    <div
-      class="pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-[var(--control-gap)] p-[var(--control-gap)]"
-    >
-      <!-- Undo: tap = undo, hold = undo turn -->
-      <button
-        type="button"
-        class="aspect-square h-[var(--control-h)] shrink-0 touch-manipulation select-none rounded-full border-2 border-neutral-500 bg-neutral-800 text-white transition active:bg-neutral-700 disabled:opacity-30 disabled:active:bg-neutral-800 [font-size:var(--control-font)] [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
-        aria-label="Undo last action. Hold to undo the whole turn."
-        [disabled]="!canUndo()"
-        (pointerdown)="startPress($event)"
-        (pointerup)="cancelPress()"
-        (pointerleave)="cancelPress()"
-        (pointercancel)="cancelPress()"
-        (contextmenu)="$event.preventDefault()"
-        (click)="onUndoClick()"
-      >
-        <span aria-hidden="true">↶</span>
-      </button>
+    <!-- Clock + controls: sized from shared tokens (see styles.css) -->
+    <div class="absolute inset-x-0 bottom-0 flex flex-col">
+      <!-- Clock: same width and right inset as the options button, so it sits right above it -->
+      <app-turn-clock
+        class="mr-[var(--control-gap)] mb-[var(--control-gap)] w-[var(--control-h)] self-center"
+      />
 
-      <!-- Pass: doubles as the hold-progress bar -->
-      <button
-        type="button"
-        class="relative h-[var(--control-h)] flex-1 touch-manipulation overflow-hidden rounded-full border-2 border-indigo-300 bg-indigo-500 font-semibold text-white transition active:bg-indigo-400 [font-size:var(--control-font)] [-webkit-tap-highlight-color:transparent]"
-        (click)="passTurn()"
+      <div
+        class="pointer-events-auto flex items-center gap-[var(--control-gap)] p-[var(--control-gap)]"
       >
-        @if (showHold()) {
-          <span
-            class="bar"
-            aria-hidden="true"
-            [style.--fill-ms]="fillMs"
-            [style.--delay-ms]="delayMs"
-          ></span>
-          <span class="label label-in" aria-hidden="true" [style.--delay-ms]="delayMs">
-            Undo Turn
+        <!-- Undo: tap = undo, hold = undo turn -->
+        <button
+          type="button"
+          class="aspect-square h-[var(--control-h)] shrink-0 touch-manipulation select-none rounded-full border-2 border-neutral-500 bg-neutral-800 text-white transition active:bg-neutral-700 disabled:opacity-30 disabled:active:bg-neutral-800 [font-size:var(--control-font)] [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
+          aria-label="Undo last action. Hold to undo the whole turn."
+          [disabled]="!canUndo()"
+          (pointerdown)="startPress($event)"
+          (pointerup)="cancelPress()"
+          (pointerleave)="cancelPress()"
+          (pointercancel)="cancelPress()"
+          (contextmenu)="$event.preventDefault()"
+          (click)="onUndoClick()"
+        >
+          <span aria-hidden="true">↶</span>
+        </button>
+
+        <!-- Pass: doubles as the hold-progress bar -->
+        <button
+          type="button"
+          class="relative h-[var(--control-h)] flex-1 touch-manipulation overflow-hidden rounded-full border-2 border-indigo-300 bg-indigo-500 font-semibold text-white transition active:bg-indigo-400 [font-size:var(--control-font)] [-webkit-tap-highlight-color:transparent]"
+          (click)="passTurn()"
+        >
+          @if (showHold()) {
+            <span
+              class="bar"
+              aria-hidden="true"
+              [style.--fill-ms]="fillMs"
+              [style.--delay-ms]="delayMs"
+            ></span>
+            <span class="label label-in" aria-hidden="true" [style.--delay-ms]="delayMs">
+              Undo Turn
+            </span>
+          }
+          <span class="relative" [class.label-out]="showHold()" [style.--delay-ms]="delayMs">
+            Pass
           </span>
-        }
-        <span class="relative" [class.label-out]="showHold()" [style.--delay-ms]="delayMs">
-          Pass
-        </span>
-      </button>
+        </button>
 
-      <!-- Options -->
-      <button
-        type="button"
-        class="aspect-square h-[var(--control-h)] shrink-0 touch-manipulation rounded-full border-2 border-neutral-500 bg-neutral-800 text-white transition active:bg-neutral-700 [font-size:var(--control-font)] [-webkit-tap-highlight-color:transparent]"
-        aria-label="Game options"
-        (click)="openOptions()"
-      >
-        <span aria-hidden="true">⋯</span>
-      </button>
+        <!-- Options -->
+        <button
+          type="button"
+          class="aspect-square h-[var(--control-h)] shrink-0 touch-manipulation rounded-full border-2 border-neutral-500 bg-neutral-800 text-white transition active:bg-neutral-700 [font-size:var(--control-font)] [-webkit-tap-highlight-color:transparent]"
+          aria-label="Game options"
+          (click)="openOptions()"
+        >
+          <span aria-hidden="true">⋯</span>
+        </button>
+      </div>
     </div>
   `,
   styles: `
@@ -121,7 +150,6 @@ export class TurnControls {
   private readonly gameStore = inject(GameStore);
 
   protected readonly canUndo = this.gameStore.canUndo;
-  protected readonly showTurnBorder = computed(() => this.gameStore.actionSelect() === null);
 
   // CSS values for the animation
   protected readonly delayMs = `${SHOW_AFTER_MS}ms`;

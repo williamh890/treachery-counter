@@ -23,6 +23,10 @@ import {
 const zeroDmg = (n: number): Record<number, number> =>
   Object.fromEntries(Array.from({ length: n }, (_, seat) => [seat, 0]));
 
+/** The turn as a checkpoint stores it: how long it had run, not when it started. */
+const turnSnapshot = (turn: Turn | null, now: number): Snapshot['turn'] =>
+  turn && { seat: turn.seat, elapsedMs: Math.max(0, now - turn.startedAt) };
+
 export type PlayerStatus = 'alive' | 'dead' | 'protected' | 'eliminated';
 export type LayoutMode = 'classic' | 'rows';
 
@@ -55,13 +59,17 @@ export type ActionSelect = {
   protectSeats: number[];
 };
 
+/** The running turn: whose it is and when it began. */
+export type Turn = { seat: number; startedAt: number };
+
 /**
  * The game as it stood just before a user-level action: per-seat state (by seat index)
- * and whose turn it was. Drives undo, and is the game record for post-game stats.
+ * and whose turn it was, with how long that turn had run.
+ * Drives undo, and is the game record for post-game stats.
  */
 export type Snapshot = {
   states: PlayerGameState[];
-  turnSeat: number | null;
+  turn: { seat: number; elapsedMs: number } | null;
 };
 
 type GameState = {
@@ -74,7 +82,7 @@ type GameState = {
   groupId: string | null;
   actionSelect: ActionSelect | null;
   actionOptions: ActionOptionsValue | null;
-  turnSeat: number | null;
+  turn: Turn | null;
   /** Ties the IndexedDB checkpoint log to this game. Persisted. */
   gameId: string | null;
 };
@@ -91,7 +99,7 @@ const initialState: GameState = {
   groupId: null,
   actionSelect: null,
   actionOptions: null,
-  turnSeat: null,
+  turn: null,
   gameId: null,
 };
 
@@ -108,12 +116,10 @@ export const MAX_PLAYERS = 9;
 export const GameStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
-  // Bumped from 3: history moved out of persisted state into IndexedDB; gameId was added.
-  // `compress` needs the lz-string version of withStorageSync. Remove the line if you
-  // haven't added that.
+  // Bumped from 5: turnSeat was replaced by turn { seat, startedAt }.
   withStorageSync<GameState>({
     key: 'game-state',
-    version: 4,
+    version: 6,
     // UI-only state: never persist an open selector
     select: ({ actionSelect, actionOptions, ...persisted }) => persisted,
   }),
@@ -128,6 +134,8 @@ export const GameStore = signalStore(
     _optionsOpen: signal(false),
     /** Used in post game */
     _winners: signal<number[]>([]),
+    /** Ticks once a second during play; only the clock reads it. */
+    _now: signal(Date.now()),
   })),
 
   withComputed((store, groups = inject(GroupStore)) => {
@@ -165,6 +173,15 @@ export const GameStore = signalStore(
         return select && options ? hitSeats(store.players(), select, options.target) : [];
       }),
 
+      /** Whose turn it is. Unchanged by the clock, so seat UIs don't re-run each second. */
+      turnSeat: computed(() => store.turn()?.seat ?? null),
+
+      /** Elapsed ms on the current turn. */
+      turnElapsedMs: computed(() => {
+        const turn = store.turn();
+        return turn ? Math.max(0, store._now() - turn.startedAt) : 0;
+      }),
+
       canUndo: computed(() => store._history().length > 0),
       optionsOpen: store._optionsOpen.asReadonly(),
       winners: computed(() => store._winners()),
@@ -192,14 +209,21 @@ export const GameStore = signalStore(
       store._history.set(history.slice(0, keep));
       if (gameId) db.popLast(gameId, history.length - keep);
 
+      const now = Date.now();
+      store._now.set(now);
       // actionSelect is cleared so a restored state can't leave the selector open
       store._actionCount.set(0);
-      patchState(store, ({ players }) => ({
+      patchState(store, ({ players, turn }) => ({
         players: players.map((p, seat): Player => ({
           ...p,
           state: snap.states[seat] ?? p.state,
         })),
-        turnSeat: snap.turnSeat,
+        turn:
+          snap.turn === null
+            ? null
+            : turn?.seat === snap.turn.seat
+              ? turn // same turn: the clock keeps running
+              : { seat: snap.turn.seat, startedAt: now - snap.turn.elapsedMs }, // resume where it stopped
         actionSelect: null,
       }));
     };
@@ -209,7 +233,7 @@ export const GameStore = signalStore(
       _checkpoint() {
         const snapshot: Snapshot = {
           states: store.players().map((p) => p.state),
-          turnSeat: store.turnSeat(),
+          turn: turnSnapshot(store.turn(), Date.now()),
         };
         store._history.update((h) => [...h, snapshot]);
         const gameId = store.gameId();
@@ -232,7 +256,7 @@ export const GameStore = signalStore(
 
         // Walk back over the checkpoints taken during the current turn
         let i = history.length;
-        while (i > 0 && history[i - 1].turnSeat === current) i--;
+        while (i > 0 && history[i - 1].turn?.seat === current) i--;
 
         if (i === history.length) return; // nothing has happened this turn yet
 
@@ -338,7 +362,7 @@ export const GameStore = signalStore(
     resetGame() {
       store._clearHistory();
       store._actionCount.set(0);
-      patchState(store, initialState); // gameId back to null
+      patchState(store, initialState); // gameId and turn back to null
     },
     startGameSetup() {
       store._clearHistory();
@@ -362,7 +386,7 @@ export const GameStore = signalStore(
       patchState(store, {
         gameState: 'SETUP',
         players,
-        turnSeat: null,
+        turn: null,
         actionSelect: null,
         gameId: crypto.randomUUID(),
       });
@@ -374,7 +398,7 @@ export const GameStore = signalStore(
       patchState(store, ({ players, startingLife }) => ({
         gameState: 'PLAY' as const,
         gameId: crypto.randomUUID(),
-        turnSeat: null,
+        turn: null,
         actionSelect: null,
         actionOptions: null,
         players: players.map((p): Player => ({
@@ -395,7 +419,7 @@ export const GameStore = signalStore(
       patchState(store, ({ players, startingLife }) => ({
         gameState: 'SETUP' as const,
         gameId: crypto.randomUUID(),
-        turnSeat: null,
+        turn: null,
         actionSelect: null,
         actionOptions: null,
         players: players.map((p): Player => ({
@@ -413,7 +437,7 @@ export const GameStore = signalStore(
     playGame() {
       store._clearHistory();
       store._actionCount.set(0);
-      patchState(store, { gameState: 'PLAY', turnSeat: null, actionSelect: null });
+      patchState(store, { gameState: 'PLAY', turn: null, actionSelect: null });
     },
     postGame() {
       store._actionCount.set(0);
@@ -441,8 +465,10 @@ export const GameStore = signalStore(
     const advanceTurn = () => {
       if (store.gameState() !== 'PLAY') return;
       store._actionCount.set(0);
-      patchState(store, ({ turnSeat, players }) => ({
-        turnSeat: ((turnSeat ?? -1) + 1) % players.length,
+      const now = Date.now();
+      store._now.set(now);
+      patchState(store, ({ turn, players }) => ({
+        turn: { seat: ((turn?.seat ?? -1) + 1) % players.length, startedAt: now },
         actionSelect: null,
       }));
     };
@@ -453,13 +479,13 @@ export const GameStore = signalStore(
       setTurn(playerSeat: number) {
         store._checkpoint();
         store._actionCount.set(0);
-        patchState(store, { turnSeat: playerSeat, actionSelect: null });
+        const now = Date.now();
+        store._now.set(now);
+        patchState(store, { turn: { seat: playerSeat, startedAt: now }, actionSelect: null });
       },
       passTurn() {
-        console.time('passTurn');
         store._checkpoint();
         advanceTurn();
-        console.timeEnd('passTurn');
       },
     };
   }),
@@ -565,6 +591,13 @@ export const GameStore = signalStore(
       } else {
         db.clearCheckpoints(); // orphaned log with no matching game
       }
+
+      // Drives the turn clock. The store is root-provided, so it needs no cleanup.
+      setInterval(() => {
+        if (store.gameState() === 'PLAY' && store.turn() !== null) {
+          store._now.set(Date.now());
+        }
+      }, 1000);
 
       const isLethal = (p: PlayerGameState) =>
         p.life <= 0 ||
