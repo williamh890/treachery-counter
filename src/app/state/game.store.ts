@@ -13,6 +13,7 @@ import {
 import { withStorageSync } from './with-storage-sync';
 import { GroupStore } from './group.store';
 import { ProfileStore } from './profile.store';
+import { HistoryDb } from './history-db';
 import {
   ActionOptionsValue,
   ActionSubmission,
@@ -54,6 +55,15 @@ export type ActionSelect = {
   protectSeats: number[];
 };
 
+/**
+ * The game as it stood just before a user-level action: per-seat state (by seat index)
+ * and whose turn it was. Drives undo, and is the game record for post-game stats.
+ */
+export type Snapshot = {
+  states: PlayerGameState[];
+  turnSeat: number | null;
+};
+
 type GameState = {
   gameState: 'SETUP' | 'PLAY' | 'POST';
   layoutMode: LayoutMode;
@@ -65,10 +75,9 @@ type GameState = {
   actionSelect: ActionSelect | null;
   actionOptions: ActionOptionsValue | null;
   turnSeat: number | null;
+  /** Ties the IndexedDB checkpoint log to this game. Persisted. */
+  gameId: string | null;
 };
-
-/** What undo restores. UI state (actionSelect, gameState) is deliberately left out. */
-type Snapshot = Pick<GameState, 'players' | 'turnSeat'>;
 
 /** Per-seat change an open action would cause. */
 export type PreviewDelta = { life: number; infect: number };
@@ -83,13 +92,13 @@ const initialState: GameState = {
   actionSelect: null,
   actionOptions: null,
   turnSeat: null,
+  gameId: null,
 };
 
 export type DeathDecision = { kill: number[]; protect: number[] };
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 9;
-const MAX_HISTORY = 50;
 
 /**
  * NOTE: signalStore only has typed overloads for 15 features. Past that, the store type
@@ -99,17 +108,19 @@ const MAX_HISTORY = 50;
 export const GameStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
-  // Bumped from 1: the persisted shape gained groupId.
+  // Bumped from 3: history moved out of persisted state into IndexedDB; gameId was added.
+  // `compress` needs the lz-string version of withStorageSync. Remove the line if you
+  // haven't added that.
   withStorageSync<GameState>({
     key: 'game-state',
-    version: 3,
+    version: 4,
     // UI-only state: never persist an open selector
     select: ({ actionSelect, actionOptions, ...persisted }) => persisted,
   }),
 
   // Plain signals, not state, so withStorageSync never persists them.
   withProps(() => ({
-    /** Undo history. */
+    /** Undo history, mirrored to IndexedDB. In memory so undo stays instant. */
     _history: signal<Snapshot[]>([]),
     /** Count currently dialed in on the open action selector (drives the live preview). */
     _actionCount: signal(0),
@@ -173,59 +184,80 @@ export const GameStore = signalStore(
   }),
 
   // Undo + options sheet
-  withMethods((store) => ({
-    /** Call at the start of every user-level action, before changing anything. */
-    _checkpoint() {
-      store._history.update((h) =>
-        [...h, { players: store.players(), turnSeat: store.turnSeat() }].slice(-MAX_HISTORY),
-      );
-    },
-    _clearHistory() {
-      store._history.set([]);
-    },
-    undo() {
-      const last = store._history().at(-1);
-      if (!last) return;
-      store._history.update((h) => h.slice(0, -1));
+  withMethods((store, db = inject(HistoryDb)) => {
+    /** Rolls back to `snap` and keeps only the first `keep` checkpoints. Info is left alone. */
+    const restore = (snap: Snapshot, keep: number) => {
+      const history = store._history();
+      const gameId = store.gameId();
+      store._history.set(history.slice(0, keep));
+      if (gameId) db.popLast(gameId, history.length - keep);
+
       // actionSelect is cleared so a restored state can't leave the selector open
       store._actionCount.set(0);
-      patchState(store, { ...last, actionSelect: null });
-    },
-    undoTurn() {
-      const history = store._history();
-      const current = store.turnSeat();
-      if (current === null) return;
+      patchState(store, ({ players }) => ({
+        players: players.map((p, seat): Player => ({
+          ...p,
+          state: snap.states[seat] ?? p.state,
+        })),
+        turnSeat: snap.turnSeat,
+        actionSelect: null,
+      }));
+    };
 
-      // Walk back over the checkpoints taken during the current turn
-      let i = history.length;
-      while (i > 0 && history[i - 1].turnSeat === current) i--;
+    return {
+      /** Call at the start of every user-level action, before changing anything. */
+      _checkpoint() {
+        const snapshot: Snapshot = {
+          states: store.players().map((p) => p.state),
+          turnSeat: store.turnSeat(),
+        };
+        store._history.update((h) => [...h, snapshot]);
+        const gameId = store.gameId();
+        if (gameId) db.append(gameId, snapshot);
+      },
+      _clearHistory() {
+        store._history.set([]);
+        db.clearCheckpoints();
+      },
+      undo() {
+        const history = store._history();
+        const last = history.at(-1);
+        if (!last) return;
+        restore(last, history.length - 1);
+      },
+      undoTurn() {
+        const history = store._history();
+        const current = store.turnSeat();
+        if (current === null) return;
 
-      if (i === history.length) return; // nothing has happened this turn yet
+        // Walk back over the checkpoints taken during the current turn
+        let i = history.length;
+        while (i > 0 && history[i - 1].turnSeat === current) i--;
 
-      const target = history[i]; // state before the first action of this turn
-      store._history.set(history.slice(0, i));
-      store._actionCount.set(0);
-      patchState(store, { ...target, actionSelect: null });
-    },
-    openOptions() {
-      store._optionsOpen.set(true);
-    },
-    closeOptions() {
-      store._optionsOpen.set(false);
-    },
-    toggleWinner(winnerSeat: number) {
-      const winners = store._winners();
+        if (i === history.length) return; // nothing has happened this turn yet
 
-      if (winners.includes(winnerSeat)) {
-        store._winners.set(winners.filter((w) => w !== winnerSeat));
-      } else {
-        store._winners.set([...winners, winnerSeat]);
-      }
-    },
-  })),
+        // history[i] is the state before the first action of this turn
+        restore(history[i], i);
+      },
+      openOptions() {
+        store._optionsOpen.set(true);
+      },
+      closeOptions() {
+        store._optionsOpen.set(false);
+      },
+      toggleWinner(winnerSeat: number) {
+        const winners = store._winners();
+        store._winners.set(
+          winners.includes(winnerSeat)
+            ? winners.filter((w) => w !== winnerSeat)
+            : [...winners, winnerSeat],
+        );
+      },
+    };
+  }),
 
   // Game setup methods
-  withMethods((store) => ({
+  withMethods((store, db = inject(HistoryDb)) => ({
     setGroup(groupId: string | null) {
       patchState(store, { groupId });
     },
@@ -306,14 +338,11 @@ export const GameStore = signalStore(
     resetGame() {
       store._clearHistory();
       store._actionCount.set(0);
-      patchState(store, initialState);
+      patchState(store, initialState); // gameId back to null
     },
     startGameSetup() {
       store._clearHistory();
       store._actionCount.set(0);
-      const zeroDmg = (n: number) =>
-        Object.fromEntries(Array.from({ length: n }, (_, seat) => [seat, 0]));
-      // startGameSetup:
       const players = Array.from({ length: store.playerCount() }, (_, i): Player => ({
         id: i + 1,
         info: {
@@ -330,7 +359,13 @@ export const GameStore = signalStore(
           partnerDmg: zeroDmg(store.playerCount()),
         },
       }));
-      patchState(store, { gameState: 'SETUP', players, turnSeat: null, actionSelect: null });
+      patchState(store, {
+        gameState: 'SETUP',
+        players,
+        turnSeat: null,
+        actionSelect: null,
+        gameId: crypto.randomUUID(),
+      });
     },
     /** Same seats, fresh game: life, counters and statuses reset; stays in PLAY. */
     restartGame() {
@@ -338,6 +373,7 @@ export const GameStore = signalStore(
       store._actionCount.set(0);
       patchState(store, ({ players, startingLife }) => ({
         gameState: 'PLAY' as const,
+        gameId: crypto.randomUUID(),
         turnSeat: null,
         actionSelect: null,
         actionOptions: null,
@@ -358,6 +394,7 @@ export const GameStore = signalStore(
       store._actionCount.set(0);
       patchState(store, ({ players, startingLife }) => ({
         gameState: 'SETUP' as const,
+        gameId: crypto.randomUUID(),
         turnSeat: null,
         actionSelect: null,
         actionOptions: null,
@@ -381,6 +418,18 @@ export const GameStore = signalStore(
     postGame() {
       store._actionCount.set(0);
       patchState(store, { gameState: 'POST', actionSelect: null });
+
+      // Keep the finished game for post-game stats. A put, so a later call overwrites it.
+      const gameId = store.gameId();
+      if (gameId) {
+        db.saveGame({
+          gameId,
+          finishedAt: Date.now(),
+          players: store.players(),
+          winners: store._winners(),
+          history: store._history(),
+        });
+      }
     },
     continueGame() {
       patchState(store, { gameState: 'PLAY', actionSelect: null });
@@ -407,8 +456,10 @@ export const GameStore = signalStore(
         patchState(store, { turnSeat: playerSeat, actionSelect: null });
       },
       passTurn() {
+        console.time('passTurn');
         store._checkpoint();
         advanceTurn();
+        console.timeEnd('passTurn');
       },
     };
   }),
@@ -498,9 +549,22 @@ export const GameStore = signalStore(
     },
   })),
 
-  withHooks((store, profiles = inject(ProfileStore)) => ({
+  withHooks((store, profiles = inject(ProfileStore), db = inject(HistoryDb)) => ({
     onInit() {
       profiles.watchDecks(store.deckUserIds);
+
+      // Rehydrate undo history for the restored game. Gameplay doesn't wait for this.
+      const gameId = store.gameId();
+      if (gameId) {
+        db.load(gameId).then((saved) => {
+          // Ignore the result if a new game started while loading
+          if (store.gameId() !== gameId) return;
+          // Merge in front, in case a checkpoint was taken before the load finished
+          store._history.update((current) => [...saved, ...current]);
+        });
+      } else {
+        db.clearCheckpoints(); // orphaned log with no matching game
+      }
 
       const isLethal = (p: PlayerGameState) =>
         p.life <= 0 ||
