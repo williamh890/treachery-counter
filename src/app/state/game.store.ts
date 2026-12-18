@@ -361,11 +361,13 @@ export const GameStore = signalStore(
     },
     resetGame() {
       store._clearHistory();
+      store._winners.set([]);
       store._actionCount.set(0);
       patchState(store, initialState); // gameId and turn back to null
     },
     startGameSetup() {
       store._clearHistory();
+      store._winners.set([]);
       store._actionCount.set(0);
       const players = Array.from({ length: store.playerCount() }, (_, i): Player => ({
         id: i + 1,
@@ -394,6 +396,7 @@ export const GameStore = signalStore(
     /** Same seats, fresh game: life, counters and statuses reset; stays in PLAY. */
     restartGame() {
       store._clearHistory();
+      store._winners.set([]);
       store._actionCount.set(0);
       patchState(store, ({ players, startingLife }) => ({
         gameState: 'PLAY' as const,
@@ -415,6 +418,7 @@ export const GameStore = signalStore(
     },
     playAgain() {
       store._clearHistory();
+      store._winners.set([]);
       store._actionCount.set(0);
       patchState(store, ({ players, startingLife }) => ({
         gameState: 'SETUP' as const,
